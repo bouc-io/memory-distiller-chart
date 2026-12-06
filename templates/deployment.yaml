@@ -1,0 +1,126 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "memory-distiller-chart.fullname" . }}
+  labels:
+    {{- include "memory-distiller-chart.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "memory-distiller-chart.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "memory-distiller-chart.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with include "memory-distiller-chart.imagePullSecrets" . | fromYamlArray }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "memory-distiller-chart.serviceAccountName" . }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ include "memory-distiller-chart.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            - name: OLLAMA_BASE_URL
+              value: {{ .Values.environment.OLLAMA_BASE_URL | quote }}
+            - name: OLLAMA_MODEL
+              value: {{ .Values.environment.OLLAMA_MODEL | quote }}
+            - name: OLLAMA_TIMEOUT
+              value: {{ .Values.environment.OLLAMA_TIMEOUT | quote }}
+            - name: MEMORY_API_URL
+              value: {{ .Values.environment.MEMORY_API_URL | quote }}
+            - name: AGENT_API_URL
+              value: {{ .Values.environment.AGENT_API_URL | quote }}
+            - name: ADMIN_API_URL
+              value: {{ .Values.environment.ADMIN_API_URL | default "" | quote }}
+            - name: DEBUG
+              value: {{ .Values.environment.DEBUG | quote }}
+            - name: VERIFY_SSL
+              value: {{ .Values.environment.VERIFY_SSL | quote }}
+            # Token verification (enforced). The app refuses to start unless all three
+            # are set: an unconfigured verifier can only reject everything or trust
+            # everything. OIDC_ISSUER must equal the `iss` claim (the public issuer)
+            # even though the JWKS is fetched in-cluster, and OIDC_AUDIENCES names
+            # the resource being called, not the calling client.
+            - name: OIDC_ISSUER
+              value: {{ .Values.environment.OIDC_ISSUER | default "" | quote }}
+            - name: OIDC_JWKS_URL
+              value: {{ .Values.environment.OIDC_JWKS_URL | default "" | quote }}
+            - name: OIDC_AUDIENCES
+              value: {{ .Values.environment.OIDC_AUDIENCES | default "" | quote }}
+            - name: TEMPERATURE
+              value: {{ .Values.environment.TEMPERATURE | quote }}
+            - name: CONFIDENCE_THRESHOLD
+              value: {{ .Values.environment.CONFIDENCE_THRESHOLD | default "0.5" | quote }}
+            - name: PIPELINE_MODE
+              value: {{ .Values.environment.PIPELINE_MODE | default "combined" | quote }}
+            - name: MEMORY_MODE
+              value: {{ .Values.environment.MEMORY_MODE | default "distiller" | quote }}
+            # OpenTelemetry: OTLP traces + metrics to the node-local collector, addressed by its
+            # Service. The operator sets internalTrafficPolicy: Local on that Service, so each pod
+            # still reaches the collector daemonset on its own node. A raw node IP is not a
+            # registered mesh destination: under REGISTRY_ONLY the sidecar answers it with 502.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.environment.OTEL_EXPORTER_OTLP_ENDPOINT | default "http://boucio-otel-collector-collector.opentelemetry.svc.cluster.local:4318" | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ .Values.environment.OTEL_SERVICE_NAME | default "memory-distiller" | quote }}
+            # Stamped on direct-scraped /metrics so they line up with the collector-routed
+            # otel_* series. Sourced from the cluster-vars ConfigMap via the HelmRelease.
+            - name: ENVIRONMENT_ID
+              value: {{ .Values.environment.ENVIRONMENT_ID | default "unknown" | quote }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.volumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.volumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

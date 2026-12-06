@@ -1,0 +1,94 @@
+replicaCount: 1
+
+image:
+  registry: ghcr.io/bouc-io
+  repository: application/memory/memory-distiller
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+podAnnotations:
+  # Scraped by Prometheus for app-level metrics at /metrics. Port matches the container.
+  prometheus.io/scrape: "true"
+  prometheus.io/path: "/metrics"
+  prometheus.io/port: "8000"
+podLabels: {}
+podSecurityContext: {}
+securityContext: {}
+
+# Measured about 64Mi typical, 70Mi peak; the limit leaves room for a long conversation. Request = typical use, limit = headroom; no CPU limit.
+resources:
+  requests:
+    cpu: 10m
+    memory: 80Mi
+  limits:
+    memory: 256Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 100
+  targetCPUUtilizationPercentage: 80
+
+# PodDisruptionBudget over the Deployment pods (selectorLabels). maxUnavailable: 1 lets a
+# drain evict a single-replica pod and keeps one pod up when there are two or more.
+pdb:
+  create: true
+  minAvailable: ""
+  maxUnavailable: 1
+
+volumes: []
+volumeMounts: []
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  tls: []
+
+environment:
+  # OpenTelemetry: the deployment template defaults OTEL_EXPORTER_OTLP_ENDPOINT to the node-local
+  # collector Service; set it here only to override. service.name surfaces in Jaeger/Grafana.
+  OTEL_SERVICE_NAME: "memory-distiller"
+  # Overridden from the cluster-vars ConfigMap via the HelmRelease (Flux postBuild).
+  ENVIRONMENT_ID: "unknown"
+  OLLAMA_BASE_URL: "http://localhost:11434"
+  OLLAMA_MODEL: "ministral-3:3b"
+  OLLAMA_TIMEOUT: "180"
+  MEMORY_API_URL: "http://localhost:8080"
+  AGENT_API_URL: "http://localhost:8080"
+  ADMIN_API_URL: ""
+  DEBUG: "false"
+  VERIFY_SSL: "true"
+  # Token verification. ENFORCED: every bearer token is checked against the realm
+  # JWKS before its claims are trusted, and the app refuses to start unless all three
+  # are set. They are empty here because the issuer is per-environment; the lcl and
+  # snbx value files supply them.
+  OIDC_ISSUER: ""
+  OIDC_JWKS_URL: ""
+  OIDC_AUDIENCES: ""
+  TEMPERATURE: "0.1"
+  CONFIDENCE_THRESHOLD: "0.5"
+  PIPELINE_MODE: "combined"
+  # Memory processing mode: off | distiller | neuralese | neuralese-distiller
+  MEMORY_MODE: "distiller"
